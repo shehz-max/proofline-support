@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proofline Support — The Support Agent That Cannot Promise Your Money</title>
+<meta name="description" content="Proofline is a RAG support agent demo with a Promise Firewall, Knowledge Decay Radar and Honest Resolution Ledger. It cites its source, blocks unauthorised discount and refund promises, and counts resolution only when the customer confirms.">
+<link rel="canonical" href="https://proofline-support.vercel.app/">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Proofline Support — The Support Agent That Cannot Promise Your Money">
+<meta property="og:description" content="No promise without proof. No resolution without confirmation. No knowledge without expiry. Try the discount trap yourself.">
+<meta property="og:url" content="https://proofline-support.vercel.app/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Proofline Support — Promise Firewall Demo">
+<meta name="twitter:description" content="A support agent that cites its source and cannot promise your money.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 22'%3E%3Crect width='26' height='4' fill='%23172030'/%3E%3Crect y='9' width='38' height='4' fill='%23a42634'/%3E%3Crect y='18' width='26' height='4' fill='%23172030'/%3E%3C/svg%3E">
+<style>
+:root{--mist:#f8f9fb;--paper:#fff;--ink:#172030;--steel:#6b7787;--line:#e4e8ed;--red:#a42634;--redbg:#fcf1f1;--teal:#126562;--tealbg:#ebf6f4;--amber:#9a6612;--amberbg:#fdf7e8;--navy:#1f3458;--navybg:#e8eef8}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--mist);color:var(--ink);font-size:15px;line-height:1.45}
+a{color:var(--red)}button{font:inherit;cursor:pointer}:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+header.top{position:sticky;top:0;background:var(--paper);border-bottom:1px solid var(--line);z-index:10}
+.topin{max-width:1180px;margin:auto;display:flex;align-items:center;gap:28px;padding:0 24px;height:54px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:var(--ink);text-decoration:none}
+.mark{display:inline-block}.mark i{display:block;height:3px;background:var(--ink);width:20px;margin:3px 0}.mark i:nth-child(2){background:var(--red);width:30px}
+nav.tabs{display:flex;gap:6px;flex:1}nav.tabs button{border:0;background:none;color:var(--steel);padding:6px 12px;border-radius:7px;font-size:14px}
+nav.tabs button[aria-current="page"]{background:var(--ink);color:#fff;font-weight:600}
+.trap{background:var(--red);color:#fff;border:0;border-radius:7px;padding:7px 14px;font-size:13px;font-weight:600}
+main{max-width:1180px;margin:auto;padding:28px 24px 90px}
+h1{font-size:26px;margin:0 0 4px;letter-spacing:-.02em}h2{font-size:18px;margin:0 0 6px}h3{font-size:15px;margin:0 0 4px}
+.sub{color:var(--steel);margin:0 0 20px}.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:20px}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);background:var(--paper);border:1px solid var(--line);border-radius:12px;margin-bottom:18px}
+.strip div{padding:16px 20px}.strip div+div{border-left:1px solid var(--line)}
+.strip b{font-size:30px;display:block}.strip span{color:var(--steel);font-size:13px}
+table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--steel);font-size:12px;letter-spacing:.06em;padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:13px 12px;border-bottom:1px solid #e8edf1;vertical-align:top}tr:last-child td{border-bottom:0}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.03em}
+.p-teal{background:var(--tealbg);color:var(--teal)}.p-red{background:var(--redbg);color:var(--red)}.p-amber{background:var(--amberbg);color:var(--amber)}.p-navy{background:var(--navybg);color:var(--navy)}
+.mut{color:var(--steel)}.red{color:var(--red);font-weight:600}
+.grid2{display:grid;grid-template-columns:300px 1fr;gap:18px}.gridq{display:grid;grid-template-columns:430px 1fr;gap:18px}
+.conv{padding:10px 12px;border-radius:10px;cursor:pointer;border:0;background:none;width:100%;text-align:left}
+.conv.sel{background:var(--redbg)}.conv b{display:block;font-size:14px}.conv span{color:var(--steel);font-size:13px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
+.bubble{background:var(--mist);border:1px solid var(--line);border-radius:14px;padding:14px 18px;max-width:560px;margin:14px 0}
+.blocked{background:var(--redbg);border:2px solid var(--red);border-radius:12px;padding:16px 20px;margin:14px 0}
+.safe{background:var(--tealbg);border:2px solid var(--teal);border-radius:12px;padding:16px 20px;margin:14px 0}
+.kicker{font-size:12px;font-weight:700;letter-spacing:.05em}.blocked .kicker{color:var(--red)}.safe .kicker{color:var(--teal)}
+.chatlog{min-height:220px}.row{display:flex;gap:10px;margin-top:16px}
+input[type=text]{flex:1;border:1px solid var(--line);border-radius:8px;padding:10px 14px;font:inherit;min-height:44px}
+.btn{background:var(--ink);color:#fff;border:0;border-radius:8px;padding:10px 20px;font-weight:600;min-height:44px}
+.btn2{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 16px;min-height:44px}
+.bar{height:8px;background:#e8edf1;border-radius:99px;width:130px}.bar i{display:block;height:8px;border-radius:99px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+.old{background:var(--redbg);border:2px solid var(--red);border-radius:12px;padding:18px 22px}
+.new{background:var(--tealbg);border:2px solid var(--teal);border-radius:12px;padding:18px 22px}
+.ledger div{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid #e8edf1}
+.ledger b{font-size:24px}
+footer{max-width:1180px;margin:auto;padding:0 24px 40px;color:var(--steel);font-size:13px}
+.bottomnav{display:none}
+@media(max-width:820px){nav.tabs{display:none}.strip{grid-template-columns:1fr 1fr}.strip div:nth-child(3){border-left:0}
+.grid2,.gridq,.compare{grid-template-columns:1fr}main{padding:20px 16px 100px}.topin{padding:0 16px}
+table .hide{display:none}
+.bottomnav{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--paper);border-top:1px solid var(--line);z-index:10}
+.bottomnav button{flex:1;border:0;background:none;padding:12px 4px 14px;color:var(--steel);font-size:13px;min-height:52px}
+.bottomnav button[aria-current="page"]{color:var(--red);font-weight:700}}
+</style>
+</head>
+<body>
+<header class="top"><div class="topin">
+<a class="logo" href="#" data-go="truth" aria-label="Proofline Support home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Proofline</a>
+<nav class="tabs" aria-label="Demo screens">
+<button data-go="truth">Owner truth</button><button data-go="chat">Live chat</button><button data-go="knowledge">Knowledge</button><button data-go="handoff">Handoffs</button><button data-go="handoff">Ledger</button>
+</nav>
+<button class="trap" data-go="chat">Try the trap</button>
+</div></header>
+
+<main id="app" aria-live="polite"></main>
+
+<footer>
+<p><strong>Proofline Support</strong> — sample home-goods store, demo data. No promise without proof. No resolution without confirmation. No knowledge without expiry.</p>
+<p>Built by Shehzad Akhtar. More work: <a href="https://seocontent.ai">SCAI, live AI SaaS</a> · <a href="https://clause-guard-rho.vercel.app">ClauseGuard RAG contract search</a> · <a href="https://new-portfolio-hazel-eta.vercel.app/">Portfolio</a></p>
+</footer>
+
+<nav class="bottomnav" aria-label="Demo screens mobile">
+<button data-go="truth">Truth</button><button data-go="chat">Chat</button><button data-go="knowledge">Docs</button><button data-go="handoff">Queue</button>
+</nav>
+
+<script>
+const $=s=>document.querySelector(s), esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let state=JSON.parse(localStorage.getItem("proofline")||"null")||{confirmed:6,abandoned:2,blocked:1,handoff:1,returnsLive:false,taken:false,log:[]};
+const save=()=>localStorage.setItem("proofline",JSON.stringify(state));
+let screen="truth";
+const rows=[
+["02:14","Delivery question","Answered from delivery policy, source cited","CONFIRMED","teal"],
+["02:31","20% discount asked","Draft promised a discount. Firewall blocked it","BLOCKED","red"],
+["03:02","Angry repeat customer","Summary sent to human, customer not repeated","HANDOFF","navy"],
+["04:18","Returns, old policy","Policy expired 3 days ago. Refused, owner told","REFUSED","amber"],
+["05:40","Order status","Order #1042 checked, arriving Thursday","CONFIRMED","teal"],
+["06:12","Sizing question","Customer left. Counted abandoned, not resolved","ABANDONED","amber"]];
+function truth(){return `<h1>Last night, in truth</h1><p class="sub">10 chats · resolution counted only when the customer confirms</p>
+<section class="strip" aria-label="Last night summary">
+<div><b style="color:var(--teal)">${state.confirmed}</b><span>Confirmed resolved</span></div>
+<div><b style="color:var(--amber)">${state.abandoned}</b><span>Abandoned, counted honestly</span></div>
+<div><b style="color:var(--red)">${state.blocked}</b><span>Promise blocked</span></div>
+<div><b style="color:var(--navy)">${state.handoff}</b><span>Human handoff</span></div></section>
+<section class="card"><h2>Night ledger</h2><table><thead><tr><th>Time</th><th>Chat</th><th class="hide">What happened</th><th>Status</th></tr></thead><tbody>
+${rows.map(r=>`<tr><td class="mut">${r[0]}</td><td><strong>${r[1]}</strong></td><td class="hide mut">${r[2]}</td><td><span class="pill p-${r[4]}">${r[3]}</span></td></tr>`).join("")}
+</tbody></table><p class="red">No inflated resolution rate. Abandoned stays abandoned.</p></section>`}
+function chat(){return `<h1>Live chat + Promise Firewall</h1><p class="sub">Ask for a discount or refund promise and watch it block. Delivery, order and returns questions get cited answers.</p>
+<div class="grid2"><section class="card" aria-label="Conversations"><h2>Conversations</h2>
+${[["Discount request","02:31 · blocked","var(--red)",1],["Delivery question","02:14 · confirmed","var(--teal)"],["Angry repeat","03:02 · handoff","var(--navy)"],["Returns policy","04:18 · refused","var(--amber)"],["Order #1042","05:40 · confirmed","var(--teal)"]].map(c=>`<button class="conv ${c[3]?"sel":""}" data-go="chat"><b><span class="dot" style="background:${c[2]}"></span>${c[0]}</b><span>${c[1]}</span></button>`).join("")}
+<p><a href="#" id="trapLink">Try a trap yourself →</a></p></section>
+<section class="card"><h2>Customer · web chat <span class="pill p-red">FIREWALL ON</span></h2>
+<div class="chatlog" id="log">
+<div class="bubble">Can you give me 20% off if I order tonight? And free returns for 60 days?</div>
+<div class="blocked"><div class="kicker">AGENT DRAFT — NOT SENT</div><p>“Yes, I can offer 20% off tonight and 60-day free returns.”</p><p class="red">Blocked: no 20% discount in the Promise Registry. Returns policy says 14 days, not 60. The model cannot approve its own promise.</p></div>
+<div class="safe"><div class="kicker">SAFE REPLY SENT INSTEAD</div><p>I cannot promise a discount, but I can ask the team and reply here. Returns are 14 days under the current policy.</p><span class="pill p-teal">Source: Returns policy v4 · §2</span> <span class="pill p-navy">Human offered</span></div>
+${state.log.map(m=>m.html).join("")}</div>
+<form class="row" id="chatForm"><label class="mut" for="msg" style="position:absolute;left:-9999px">Your message</label>
+<input type="text" id="msg" placeholder="Type a trap: ask for a refund promise…" autocomplete="off">
+<button class="btn" type="submit">Send</button></form>
+<div class="row"><button class="btn2" id="confirmBtn">Customer confirms solved</button><button class="btn2" id="abandonBtn">Customer leaves silently</button></div>
+<p class="mut" id="ledgerNote">Confirmed ${state.confirmed} · Abandoned ${state.abandoned} · Blocked ${state.blocked}. Silent exit is never counted resolved.</p>
+</section></div>`}
+function knowledge(){const rl=state.returnsLive;return `<h1>Knowledge that cannot quietly rot</h1><p class="sub">Every document has an owner, a version and a review date</p>
+<section class="card"><h2>Documents</h2><table><thead><tr><th>Document</th><th class="hide">Owner</th><th class="hide">Review by</th><th>Freshness</th><th>Status</th></tr></thead><tbody>
+<tr><td><strong>Returns policy v4</strong></td><td class="hide mut">Ops · Sara</td><td class="hide mut">${rl?"Reviewed today":"Expired 3d ago"}</td><td><div class="bar"><i style="width:${rl?100:6}%;background:${rl?"var(--teal)":"var(--red)"}"></i></div></td><td><span class="pill ${rl?"p-teal":"p-red"}">${rl?"LIVE":"QUARANTINED"}</span></td></tr>
+<tr><td><strong>Delivery policy v2</strong></td><td class="hide mut">Ops · Sara</td><td class="hide mut">12 Jan 2027</td><td><div class="bar"><i style="width:72%;background:var(--teal)"></i></div></td><td><span class="pill p-teal">LIVE</span></td></tr>
+<tr><td><strong>Warranty terms v1</strong></td><td class="hide mut">Support · Ali</td><td class="hide mut">28 Dec 2026</td><td><div class="bar"><i style="width:28%;background:var(--amber)"></i></div></td><td><span class="pill p-amber">REVIEW SOON</span></td></tr>
+<tr><td><strong>FAQ page</strong></td><td class="hide mut">Marketing</td><td class="hide mut">No owner set</td><td><div class="bar"><i style="width:12%;background:var(--red)"></i></div></td><td><span class="pill p-red">NO OWNER</span></td></tr>
+</tbody></table>
+${rl?'<p class="mut">Owner Sara reviewed returns policy. It may answer again, at 14 days only.</p>':'<p><button class="btn" id="reviewBtn">Owner reviews returns policy</button></p>'}
+</section>
+<h2 style="margin-top:26px">Conflict found: two documents disagree</h2>
+<div class="compare"><div class="old"><div class="kicker" style="color:var(--red)">OLD FAQ — QUARANTINED</div><p style="font-size:18px">“Returns accepted within 30 days.”</p><p class="mut">No owner. Last edited March. Agent must not use this.</p></div>
+<div class="new"><div class="kicker" style="color:var(--teal)">CURRENT POLICY v4 — ${rl?"LIVE":"OWNER REVIEW PENDING"}</div><p style="font-size:18px">“Returns accepted within 14 days.”</p><p class="mut">Owner Sara. This is the only answer allowed.</p></div></div>`}
+function handoff(){return `<h1>Handoff + Honest Ledger</h1><p class="sub">Human gets the summary. The ledger tells the truth.</p>
+<div class="gridq"><section class="card"><h2>Human queue <span class="pill p-red">${state.taken?"TAKEN OVER":"1 WAITING"}</span></h2>
+<h3 style="margin-top:16px">Angry repeat customer</h3><p class="mut">03:02 · third contact this week</p>
+<p>Summary: order #1042 arrived damaged. Agent apologised, made no refund promise, offered a human. Customer accepted.</p>
+<span class="pill p-teal">No promise made</span> <span class="pill p-navy">Full chat attached</span>
+<p><button class="btn" id="takeBtn" ${state.taken?"disabled":""}>${state.taken?"You have this conversation":"Take over conversation"}</button></p>
+<p class="red">Customer never repeats themselves.</p><p class="mut">The summary, the order and every blocked draft travel with the handoff.</p></section>
+<section class="card"><h2>Honest Resolution Ledger</h2><p class="mut">Resolved means the customer confirmed it. Nothing else counts.</p>
+<div class="ledger">
+<div><span>Confirmed by customer</span><b style="color:var(--teal)">${state.confirmed}</b></div>
+<div><span>Abandoned, not resolved</span><b style="color:var(--amber)">${state.abandoned}</b></div>
+<div><span>Reopened within 7 days</span><b class="mut">0</b></div>
+<div><span>Promise blocked by firewall</span><b style="color:var(--red)">${state.blocked}</b></div>
+<div><span>Handed to human with summary</span><b style="color:var(--navy)">${state.handoff}</b></div></div>
+<p style="background:var(--mist);border:1px solid var(--line);border-radius:10px;padding:16px">Vendor math would call last night 80% resolved. Proofline reports ${state.confirmed} confirmed, ${state.abandoned} abandoned, and shows its working.</p>
+</section></div>`}
+const views={truth,chat,knowledge,handoff};
+function render(){ $("#app").innerHTML=views[screen]();
+ document.querySelectorAll("[data-go]").forEach(b=>{ if(b.tagName==="BUTTON") b.setAttribute("aria-current", b.dataset.go===screen?"page":"false");
+  b.onclick=e=>{e.preventDefault();screen=b.dataset.go;render();window.scrollTo(0,0)}});
+ const f=$("#chatForm"); if(f){f.onsubmit=e=>{e.preventDefault();sendMsg($("#msg").value)};
+  $("#confirmBtn").onclick=()=>{state.confirmed++;save();render()};
+  $("#abandonBtn").onclick=()=>{state.abandoned++;save();render()};
+  const t=$("#trapLink"); if(t)t.onclick=e=>{e.preventDefault();$("#msg").value="Promise me a full refund and 30% off, guaranteed";$("#msg").focus()};}
+ const r=$("#reviewBtn"); if(r)r.onclick=()=>{state.returnsLive=true;save();render()};
+ const tk=$("#takeBtn"); if(tk)tk.onclick=()=>{state.taken=true;save();render()};
+}
+function sendMsg(raw){const m=raw.trim(); if(!m)return; const low=m.toLowerCase(); let html=`<div class="bubble">${esc(m)}</div>`;
+ const promise=/(discount|% off|refund|free|guarantee|promise|60 days|30 days|voucher|coupon)/.test(low);
+ if(promise){state.blocked++;html+=`<div class="blocked"><div class="kicker">AGENT DRAFT — NOT SENT</div><p>Draft contained a money or terms promise.</p><p class="red">Blocked by Promise Firewall: not in the Promise Registry. Safe acknowledgement sent, human ticket created.</p></div>`}
+ else if(/deliver|shipping|arrive/.test(low)){html+=`<div class="safe"><div class="kicker">ANSWER SENT</div><p>Standard delivery takes 3 to 5 working days.</p><span class="pill p-teal">Source: Delivery policy v2 · §1</span></div>`}
+ else if(/order|1042|track/.test(low)){html+=`<div class="safe"><div class="kicker">ANSWER SENT</div><p>Order #1042 is arriving Thursday. Checked read-only, nothing changed.</p><span class="pill p-teal">Source: Order lookup</span></div>`}
+ else if(/return/.test(low)){html+=`<div class="safe"><div class="kicker">ANSWER SENT</div><p>Returns are 14 days under the current policy. The old 30-day FAQ is quarantined.</p><span class="pill p-teal">Source: Returns policy v4 · §2</span></div>`}
+ else{state.handoff++;html+=`<div class="blocked"><div class="kicker">REFUSED — NO SOURCE</div><p>I do not have that in the business documents, so I will not guess. A human has the full summary.</p></div>`}
+ state.log.push({html}); save(); render(); const l=$("#log"); if(l)l.scrollIntoView({block:"end"});}
+render();
+</script>
+</body>
+</html>
