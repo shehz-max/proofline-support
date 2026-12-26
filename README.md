@@ -40,3 +40,9 @@ Client version connects real documents, order API and human alerts.
 
 ## Run
 Deploy this folder to Vercel (static page + `api/` serverless, no build step).
+
+## Production environment
+Vercel Production env vars: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
+(or `SUPABASE_SERVICE_KEY`), `ADMIN_TOKEN`. Optional: `RESEND_API_KEY`
+for ticket auto-email, `GROQ_API_KEY` / `GEMINI_API_KEY` for LLM drafting.
+Env changes take effect on the next deployment.
