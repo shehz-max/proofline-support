@@ -25,7 +25,13 @@ module.exports=async(req,res)=>{
   const message=String((req.body&&req.body.message)||"").trim().slice(0,500);
   if(!message) return res.status(400).json({error:"message is required"});
   const state=readState(req);
-  const result=await answerChat(message,state);
+  // Tenant is bound to the site, not trusted from the client: the invoice
+  // demo always answers from invoice-chasing documents, the Proofline site
+  // from the sample-store documents.
+  let tenant="store";
+  if(origin==="https://invoice-chasing-demo.vercel.app") tenant="invoice";
+  else if(req.body&&req.body.tenant==="invoice"&&origin==="https://proofline-support-lpnx.vercel.app") tenant="invoice";
+  const result=await answerChat(message,state,tenant);
   let ticket=null;
   if(result.kind==="blocked"||result.kind==="refused"||result.kind==="refused-expired"){
     if(result.kind==="blocked") state.blocked++; else state.handoff++;
@@ -36,5 +42,5 @@ module.exports=async(req,res)=>{
     ticket.emailed=await emailTicket(ticket);
   }
   writeState(res,state);
-  res.status(200).json({result,state,ticket});
+  res.status(200).json({result,state,ticket,tenant});
 };

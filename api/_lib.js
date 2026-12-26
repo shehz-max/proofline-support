@@ -24,6 +24,36 @@ const DOCS=[
   text:"Human support is available Monday to Saturday, 9am to 6pm. Messages outside those hours are answered the next working day.",
   keywords:["hours","open","when","human","talk to","contact"]}
 ];
+
+// Per-client document sets. Each tenant answers ONLY from its own business
+// documents: the invoice-chasing site must never answer from store policies,
+// and the store demo must never quote invoice pricing. This is the client
+// flow: feed the client's own documents, answers follow that business.
+const INVOICE_DOCS=[
+ {id:"inv-how",title:"Invoice Chasing — How it works",section:"Setup",owner:"Shehzad Akhtar",status:"live",reviewBy:"20 Jan 2027",
+  text:"We connect to your Xero read-only and read open invoices; your ledger is never edited. You approve the chasing tone once (gentle, firm, final), then reminders run on schedule and every reminder includes a way to pay now.",
+  keywords:["how does it work","how it works","setup","set up","connect","xero","get started","start","onboarding","integrate","integration"]},
+ {id:"inv-pricing",title:"Invoice Chasing — Pricing",section:"Plans",owner:"Shehzad Akhtar",status:"live",reviewBy:"20 Jan 2027",
+  text:"Free Demo is $0 with a test ledger. Starter is $79 per month founding rate for up to 50 open invoices, 1 ledger and 2 users. Growth is $129 per month for up to 150 invoices. Scale is $249 per month for up to 400 invoices and 2 ledgers. Setup is included.",
+  keywords:["price","pricing","cost","how much","plan","plans","starter","growth","scale","monthly","fee","charge"]},
+ {id:"inv-pilot",title:"Invoice Chasing — Paid pilot",section:"Pilot terms",owner:"Shehzad Akhtar",status:"live",reviewBy:"20 Jan 2027",
+  text:"On the paid pilot you pay your plan rate for month one. If you continue, month two is covered by that payment. Normal monthly billing resumes in month three.",
+  keywords:["pilot","trial","month one","month two","first month","test it","try"]},
+ {id:"inv-approval",title:"Invoice Chasing — Owner approval",section:"Safety",owner:"Shehzad Akhtar",status:"live",reviewBy:"20 Jan 2027",
+  text:"Gentle reminders can run on schedule, but firm steps wait in your approval queue. Nothing firm is sent to your client until you approve it.",
+  keywords:["approve","approval","firm","control","send automatically","automatic","permission","review before"]},
+ {id:"inv-paid",title:"Invoice Chasing — Paid-invoice protection",section:"Safety",owner:"Shehzad Akhtar",status:"live",reviewBy:"20 Jan 2027",
+  text:"Chasing stops when payment is recorded in Xero, so a paid invoice is never chased.",
+  keywords:["already paid","paid invoice","client paid","payment lands","stop chasing","never chased"]},
+ {id:"inv-dispute",title:"Invoice Chasing — Disputes and replies",section:"Safety",owner:"Shehzad Akhtar",status:"live",reviewBy:"20 Jan 2027",
+  text:"Replies are read for you: payment promises are spotted and tracked, and a customer query or dispute pauses the reminder ladder until a human decides.",
+  keywords:["dispute","query","reply","replies","promise to pay","payment promise","complaint","argue"]},
+ {id:"inv-old-note",title:"Old onboarding note (2025)",section:"Setup",owner:"Marketing",status:"quarantined-no-owner",reviewBy:"No owner set",
+  text:"Email us your spreadsheet and we will chase from that.",
+  keywords:["spreadsheet","old setup guide"]}
+];
+const TENANTS={store:DOCS,invoice:INVOICE_DOCS};
+
 // The only promises the business has approved. Anything else is blocked.
 const PROMISE_REGISTRY=[
  {id:"returns-14d",label:"Returns within 14 days (Returns policy v4 §2)",match:/\b14 days?\b/i},
@@ -34,7 +64,8 @@ const PROMISE_PATTERNS=[
  {type:"refund-promise",re:/(full refund|refund you|money back|guarantee[ds]? (a )?refund|promise.*refund)/i},
  {type:"terms-change",re:/(\b(30|45|60|90) days?\b.*(return|refund)|free returns?|free shipping|free delivery)/i},
  {type:"guarantee",re:/(guarantee[ds]?|promise[ds]?|assure you|definitely will|100%)/i},
- {type:"compensation",re:/(compensation|credit to your account|gift card|waive)/i}
+ {type:"compensation",re:/(compensation|credit to your account|gift card|waive|write off|write-off)/i},
+ {type:"terms-change",re:/(extend (the )?(due date|deadline|payment)|payment plan|pay in instal+ments|extra (30|60|90) days to pay)/i}
 ];
 function detectPromise(text){
   const hits=[];
@@ -55,11 +86,12 @@ function firewall(draft){
   if(onlyApprovedTerms) return {verdict:"pass",hits,approved};
   return {verdict:"blocked",hits,approved};
 }
-function retrieve(message, returnsLive){
+function retrieve(message, returnsLive, tenant){
+  const docs=TENANTS[tenant]||DOCS;
   const low=" "+message.toLowerCase()+" ";
   let best=null;
-  for(const d of DOCS){
-    if(d.id==="faq-old") continue; // quarantined: never a source
+  for(const d of docs){
+    if(d.id==="faq-old"||d.id==="inv-old-note") continue; // quarantined: never a source
     let score=0;
     for(const k of d.keywords){ if(low.includes(k)) score+=k.length>6?3:2; }
     if(score>0 && (!best||score>best.score)) best={doc:d,score};
@@ -91,10 +123,10 @@ async function llmDraft(message, doc){
   }catch(e){/* fall through to deterministic answer */}
   return null;
 }
-async function answerChat(message, state){
+async function answerChat(message, state, tenant){
   const started=Date.now();
   const promiseHits=detectPromise(message);
-  const hit=retrieve(message, state.returnsLive);
+  const hit=retrieve(message, state.returnsLive, tenant);
   // 1) Customer is asking for an unapproved promise: draft would promise, firewall blocks.
   const askingPromise = promiseHits.length>0 && !(/return/.test(message.toLowerCase()) && /\b14 days?\b/.test(message));
   if(askingPromise){
@@ -153,4 +185,4 @@ function rateLimit(req){
   if(arr.length>=30) return false;
   arr.push(now); global.__pl[ip]=arr; return true;
 }
-module.exports={DOCS,PROMISE_REGISTRY,detectPromise,firewall,retrieve,answerChat,readState,writeState,rateLimit,DEFAULT_STATE};
+module.exports={DOCS,INVOICE_DOCS,TENANTS,PROMISE_REGISTRY,detectPromise,firewall,retrieve,answerChat,readState,writeState,rateLimit,DEFAULT_STATE};

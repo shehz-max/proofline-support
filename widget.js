@@ -4,13 +4,15 @@ var css="#pl-btn{position:fixed;right:18px;bottom:18px;z-index:9999;background:#
 var s=document.createElement("style");s.textContent=css;document.head.appendChild(s);
 var b=document.createElement("button");b.id="pl-btn";b.textContent="Ask support";document.body.appendChild(b);
 var box=document.createElement("div");box.id="pl-box";
-box.innerHTML='<div id="pl-head">Proofline Support<small>No promise without proof. Human ticket on block.</small></div><div id="pl-msgs"><div class="pl-m pl-a">Hi, ask me about delivery, returns, warranty or payment. Unapproved promises are blocked and sent to a human.</div></div><form id="pl-form"><input id="pl-in" placeholder="Type your question" maxlength="500" autocomplete="off"><button id="pl-send">Send</button></form>';
+var TENANT=(document.currentScript&&document.currentScript.dataset&&document.currentScript.dataset.tenant)||(location.hostname.indexOf("invoice-chasing")===0?"invoice":"store");
+var GREET=TENANT==="invoice"?"Hi, ask me about invoice chasing: pricing, Xero setup, approvals or the paid pilot. Unapproved promises are blocked and sent to a human.":"Hi, ask me about delivery, returns, warranty or payment. Unapproved promises are blocked and sent to a human.";
+box.innerHTML='<div id="pl-head">Proofline Support<small>No promise without proof. Human ticket on block.</small></div><div id="pl-msgs"><div class="pl-m pl-a">'+GREET+'</div></div><form id="pl-form"><input id="pl-in" placeholder="Type your question" maxlength="500" autocomplete="off"><button id="pl-send">Send</button></form>';
 document.body.appendChild(box);
 b.onclick=function(){box.style.display=box.style.display==="block"?"none":"block";};
 var msgs=box.querySelector("#pl-msgs"),form=box.querySelector("#pl-form"),input=box.querySelector("#pl-in");
 function add(text,cls,src){var d=document.createElement("div");d.className="pl-m "+cls;d.textContent=text;if(src){var p=document.createElement("div");p.className="pl-src";p.textContent=src;d.appendChild(p);}msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d;}
 form.onsubmit=function(e){e.preventDefault();var q=input.value.trim();if(!q)return;input.value="";add(q,"pl-u");var wait=add("Checking policy...","pl-a");
-fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:q,source:location.hostname})})
+fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:q,source:location.hostname,tenant:TENANT})})
 .then(function(r){return r.json();}).then(function(d){wait.remove();var r=d.result||{};
 if(r.kind==="blocked"){add((r.reply||"That promise is not approved.")+" Human ticket "+(d.ticket?d.ticket.id:"")+" created"+(d.ticket&&d.ticket.emailed?" and emailed to the owner.":"."),"pl-a pl-block",r.reason||"Promise Firewall");}
 else if(r.kind==="refused"||r.kind==="refused-expired"){add((r.reply||"I cannot answer that from approved documents.")+" Human ticket "+(d.ticket?d.ticket.id:"")+" created"+(d.ticket&&d.ticket.emailed?" and emailed to the owner.":"."),"pl-a pl-block",r.reason||"No approved source");}
