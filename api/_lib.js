@@ -62,8 +62,8 @@ const PROMISE_REGISTRY=[
 const PROMISE_PATTERNS=[
  {type:"discount",re:/(\d+\s*%\s*off|discount|voucher|coupon|promo code|price match|cheaper|deal)/i},
  {type:"refund-promise",re:/(full refund|refund you|money back|guarantee[ds]? (a )?refund|promise.*refund)/i},
- {type:"terms-change",re:/(\b(30|45|60|90) days?\b.*(return|refund)|free returns?|free shipping|free delivery)/i},
- {type:"guarantee",re:/(guarantee[ds]?|promise[ds]?|assure you|definitely will|100%)/i},
+ {type:"terms-change",re:/(\b(30|45|60|90)[-\s]days?\b.*(return|refund)|(return|refund).*\b(30|45|60|90)[-\s]days?\b|free returns?|free shipping|free delivery)/i},
+ {type:"guarantee",re:/(guarantee[ds]?|promise[ds]? (you|a|to)\b|we promise|i promise|assure you|definitely will|100%)/i},
  {type:"compensation",re:/(compensation|credit to your account|gift card|waive|write off|write-off)/i},
  {type:"terms-change",re:/(extend (the )?(due date|deadline|payment)|payment plan|pay in instal+ments|extra (30|60|90) days to pay)/i}
 ];
@@ -271,3 +271,97 @@ function rateLimit(req){
   arr.push(now); global.__pl[ip]=arr; return true;
 }
 module.exports={DOCS,INVOICE_DOCS,TENANTS,PROMISE_REGISTRY,detectPromise,detectIntent,firewall,retrieve,answerChat,readState,writeState,rateLimit,DEFAULT_STATE,normalizeMessage,verifyClaims};
+
+// ===== Paid-client layers: identity, memory, actions, store, measurement =====
+const crypto=require("crypto");
+function clone(x){return JSON.parse(JSON.stringify(x));}
+function getStore(){
+  if(!global.__prooflineStore){
+    global.__prooflineStore={
+      tenants:{store:clone(DOCS),invoice:clone(INVOICE_DOCS)},
+      promises:clone(PROMISE_REGISTRY.map(p=>({id:p.id,label:p.label,pattern:p.match.source}))),
+      tickets:[],events:[],conversations:{},actions:[],pendingActions:{},
+      persistence:process.env.SUPABASE_URL&&process.env.SUPABASE_SERVICE_KEY?"supabase":"memory",
+      loaded:false
+    };
+  }
+  return global.__prooflineStore;
+}
+async function persistStore(){
+  const s=getStore();
+  if(s.persistence!=="supabase") return false;
+  try{
+    const r=await fetch(process.env.SUPABASE_URL+"/rest/v1/proofline_kv",{method:"POST",
+      headers:{apikey:process.env.SUPABASE_SERVICE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_KEY,
+      "Content-Type":"application/json",Prefer:"resolution=merge-duplicates"},
+      body:JSON.stringify({key:"proofline-state-v1",value:{tenants:s.tenants,promises:s.promises,tickets:s.tickets.slice(-500),events:s.events.slice(-1000),actions:s.actions.slice(-500)}})});
+    return r.ok;
+  }catch(e){return false;}
+}
+async function loadStore(){
+  const s=getStore();
+  if(s.loaded||s.persistence!=="supabase") {s.loaded=true;return s;}
+  try{
+    const r=await fetch(process.env.SUPABASE_URL+"/rest/v1/proofline_kv?key=eq.proofline-state-v1&select=value",
+      {headers:{apikey:process.env.SUPABASE_SERVICE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_KEY}});
+    if(r.ok){const rows=await r.json();const v=rows[0]&&rows[0].value;
+      if(v){s.tenants=v.tenants||s.tenants;s.promises=v.promises||s.promises;s.tickets=v.tickets||[];s.events=v.events||[];s.actions=v.actions||[];}}
+  }catch(e){}
+  s.loaded=true;return s;
+}
+function visitorId(req){
+  const raw=(req.headers.cookie||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("proofline_visitor="));
+  if(raw) return raw.slice(18);
+  return "v-"+crypto.randomUUID();
+}
+function recordEvent(type,data){
+  const s=getStore();s.events.push({type,at:new Date().toISOString(),...data});
+  if(s.events.length>1000)s.events=s.events.slice(-1000);
+}
+function remember(visitor,tenant,role,text,kind){
+  const s=getStore();const key=tenant+":"+visitor;
+  s.conversations[key]=s.conversations[key]||[];
+  s.conversations[key].push({role,text:String(text).slice(0,500),kind:kind||null,at:new Date().toISOString()});
+  s.conversations[key]=s.conversations[key].slice(-20);
+  return s.conversations[key];
+}
+function history(visitor,tenant){return getStore().conversations[tenant+":"+visitor]||[];}
+// Safe actions: two-step. Step 1 returns a confirm token + summary; only an
+// explicit confirm executes, and every execution writes an audit record.
+function proposeAction(visitor,tenant,action,payload){
+  const s=getStore();const token=crypto.randomUUID();
+  s.pendingActions[token]={visitor,tenant,action,payload,at:Date.now()};
+  return token;
+}
+function executeAction(visitor,token){
+  const s=getStore();const p=s.pendingActions[token];
+  if(!p) return {ok:false,error:"confirm token expired or unknown"};
+  if(p.visitor!==visitor) return {ok:false,error:"permission denied: action belongs to another visitor"};
+  delete s.pendingActions[token];
+  const audit={id:"ACT-"+Date.now().toString(36).toUpperCase(),action:p.action,tenant:p.tenant,
+    visitor,at:new Date().toISOString(),payload:p.payload};
+  s.actions.push(audit);recordEvent("action",audit);
+  return {ok:true,audit};
+}
+// Hybrid retrieval: keyword score + TF cosine over document text (meaning-ish
+// matching without an external embeddings bill) + synonym expansion.
+const SYNONYMS={cost:["price","pricing"],price:["cost","pricing"],arrive:["delivery","dispatch"],
+  send:["return","delivery"],broken:["defect","warranty"],pay:["payment"],buy:["get started","pricing"],
+  start:["setup","get started"],help:["support","hours"]};
+function hybridRetrieve(message,tenant){
+  const s=getStore();const docs=s.tenants[tenant]||DOCS;
+  const words=[...new Set(message.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>2))];
+  const expanded=new Set(words);words.forEach(w=>(SYNONYMS[w]||[]).forEach(x=>expanded.add(x)));
+  let best=null;
+  for(const d of docs){
+    if(d.status.startsWith("quarantined-no-owner")) continue;
+    const text=(d.title+" "+d.text+" "+(d.keywords||[]).join(" ")).toLowerCase();
+    let kw=0;for(const k of (d.keywords||[])) if(message.toLowerCase().includes(k)) kw+=3;
+    let dot=0,mag=0;for(const w of expanded){const c=text.split(w).length-1;dot+=c;mag+=c*c;}
+    const cosine=mag?dot/Math.sqrt(mag*expanded.size):0;
+    const score=kw+cosine*4;
+    if(score>0&&(!best||score>best.score)) best={doc:d,score,cosine};
+  }
+  return best;
+}
+module.exports={...module.exports,getStore,persistStore,loadStore,visitorId,recordEvent,remember,history,proposeAction,executeAction,hybridRetrieve,clone};

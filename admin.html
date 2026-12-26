@@ -1,5 +1,29 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Proofline Client Dashboard</title><style>body{font:15px system-ui;margin:0;background:#f8f9fb;color:#172030}main{max-width:860px;margin:auto;padding:24px}h1{font-size:22px}.card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin:14px 0}input{padding:10px;border:1px solid #cbd5e1;border-radius:8px;width:min(420px,90%)}button{background:#172030;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer}pre{white-space:pre-wrap;font-size:13px}</style></head>
-<body><main><h1>Proofline Client Dashboard</h1><p>Documents, approved promises and system layers per client. Token is set by the owner in Vercel settings and stays in this browser tab only.</p>
-<div class="card"><input id="t" type="password" placeholder="Admin token" autocomplete="off"> <button id="go">Load</button><pre id="out"></pre></div></main>
-<script>document.getElementById('go').onclick=async()=>{const r=await fetch('/api/admin',{headers:{Authorization:'Bearer '+document.getElementById('t').value}});document.getElementById('out').textContent=JSON.stringify(await r.json(),null,2);};</script></body></html>
+<title>Proofline Client Dashboard</title><style>body{font:15px system-ui;margin:0;background:#f8f9fb;color:#172030}main{max-width:920px;margin:auto;padding:24px}h1{font-size:22px}.card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin:14px 0}input,textarea,select{padding:10px;border:1px solid #cbd5e1;border-radius:8px;width:100%;box-sizing:border-box;margin:4px 0}button{background:#172030;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}pre{white-space:pre-wrap;font-size:13px;max-height:420px;overflow:auto}</style></head>
+<body><main><h1>Proofline Client Dashboard</h1>
+<p>Upload or edit business documents, approve promises, review expired documents, see human tickets and measurement events. Token is set by the owner in Vercel settings and stays in this browser tab only.</p>
+<div class="card"><input id="t" type="password" placeholder="Admin token" autocomplete="off">
+<button id="go">Load dashboard</button><pre id="out"></pre></div>
+<div class="card"><h2>Document editor</h2>
+<select id="tenant"><option value="invoice">Invoice Chasing client</option><option value="store">Store client</option></select>
+<input id="did" placeholder="Document id (e.g. pricing-v2)"><input id="dtitle" placeholder="Title">
+<input id="downer" placeholder="Owner (e.g. Ops · Sara)"><input id="dreview" placeholder="Review by (e.g. 20 Jan 2027)">
+<select id="dstatus"><option>live</option><option>review-soon</option><option>quarantined-expired</option><option>quarantined-no-owner</option></select>
+<textarea id="dtext" rows="5" placeholder="Exact approved document text the chatbot may answer from"></textarea>
+<input id="dkeys" placeholder="Keywords, comma separated">
+<button id="save">Save document</button><button id="review">Mark reviewed (live)</button><button id="del">Delete document</button>
+<pre id="out2"></pre></div>
+<div class="card"><h2>Approved promise</h2>
+<input id="pid" placeholder="Promise id"><input id="plabel" placeholder="Approved promise label">
+<button id="psave">Save promise</button></div>
+</main>
+<script>
+const H=()=>({Authorization:'Bearer '+document.getElementById('t').value,'Content-Type':'application/json'});
+const show=(id,o)=>document.getElementById(id).textContent=JSON.stringify(o,null,2);
+document.getElementById('go').onclick=async()=>{const r=await fetch('/api/admin',{headers:H()});show('out',await r.json());};
+async function post(body,out){const r=await fetch('/api/admin',{method:'POST',headers:H(),body:JSON.stringify(body)});show(out||'out2',await r.json());}
+document.getElementById('save').onclick=()=>post({op:'upsert-doc',tenant:tenant.value,doc:{id:did.value,title:dtitle.value,owner:downer.value,reviewBy:dreview.value,status:dstatus.value,text:dtext.value,keywords:dkeys.value.split(',').map(s=>s.trim()).filter(Boolean)}});
+document.getElementById('review').onclick=()=>post({op:'review-doc',tenant:tenant.value,id:did.value,reviewBy:dreview.value});
+document.getElementById('del').onclick=()=>post({op:'delete-doc',tenant:tenant.value,id:did.value});
+document.getElementById('psave').onclick=()=>post({op:'upsert-promise',promise:{id:pid.value,label:plabel.value}});
+</script></body></html>

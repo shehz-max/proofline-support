@@ -1,8 +1,14 @@
-const {answerChat,readState,writeState,rateLimit}=require("./_lib");
+const {answerChat,readState,writeState,rateLimit,visitorId,remember,history,recordEvent,getStore,loadStore,persistStore,proposeAction,executeAction}=require("./_lib");
 const ALLOWED=["https://invoice-chasing-demo.vercel.app","https://proofline-support-lpnx.vercel.app"];
 async function emailTicket(ticket){
   const key=process.env.RESEND_API_KEY;
-  if(!key) return false;
+  if(!key){
+    if(process.env.TICKET_WEBHOOK_URL){
+      try{const r=await fetch(process.env.TICKET_WEBHOOK_URL,{method:"POST",
+        headers:{"Content-Type":"application/json"},body:JSON.stringify(ticket)});return r.ok;}catch(e){return false;}
+    }
+    return false;
+  }
   try{
     const r=await fetch("https://api.resend.com/emails",{method:"POST",
       headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
@@ -31,7 +37,29 @@ module.exports=async(req,res)=>{
   let tenant="store";
   if(origin==="https://invoice-chasing-demo.vercel.app") tenant="invoice";
   else if(req.body&&req.body.tenant==="invoice"&&origin==="https://proofline-support-lpnx.vercel.app") tenant="invoice";
+  await loadStore();
+  const visitor=visitorId(req);
+  // Safe actions: explicit confirm executes; request creates confirm step.
+  if(req.body&&req.body.confirmToken){
+    const done=executeAction(visitor,String(req.body.confirmToken));
+    await persistStore();
+    return res.status(done.ok?200:403).json({action:done,visitor});
+  }
+  const actionMatch=message.match(/\b(request (a )?callback|call me back|book (a )?call)\b/i);
+  if(actionMatch){
+    const token=proposeAction(visitor,tenant,"request-callback",{message});
+    remember(visitor,tenant,"customer",message,"action-proposed");
+    return res.status(200).json({result:{kind:"confirm",engine:"actions",
+      reply:"I can request a human callback for you. Please confirm and the team will be notified.",
+      reason:"Safe action proposed; nothing executed until the customer confirms."},
+      confirmToken:token,visitor,tenant});
+  }
+  const prior=history(visitor,tenant);
   const result=await answerChat(message,state,tenant);
+  result.memoryTurns=prior.length;
+  remember(visitor,tenant,"customer",message,result.kind);
+  remember(visitor,tenant,"agent",result.reply||"",result.kind);
+  recordEvent("chat",{tenant,visitor,kind:result.kind});
   let ticket=null;
   if(result.kind==="blocked"||result.kind==="refused"||result.kind==="refused-expired"){
     if(result.kind==="blocked") state.blocked++; else state.handoff++;
@@ -40,7 +68,10 @@ module.exports=async(req,res)=>{
       message,reason:result.reason||result.kind,reply:result.reply||"",
       time:new Date().toISOString(),emailed:false};
     ticket.emailed=await emailTicket(ticket);
+    ticket.visitor=visitor;ticket.history=history(visitor,tenant).slice(-10);
+    getStore().tickets.push(ticket);await persistStore();
   }
   writeState(res,state);
-  res.status(200).json({result,state,ticket,tenant});
+  res.setHeader("Set-Cookie",`proofline_visitor=${visitor}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+  res.status(200).json({result,state,ticket,tenant,visitor});
 };
