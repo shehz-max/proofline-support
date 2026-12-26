@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proofline Support — The Support Agent That Cannot Promise Your Money</title>
 <meta name="description" content="Proofline is a RAG support agent demo with a Promise Firewall, Knowledge Decay Radar and Honest Resolution Ledger. It cites its source, blocks unauthorised discount and refund promises, and counts resolution only when the customer confirms.">
-<link rel="canonical" href="https://proofline-support.vercel.app/">
+<link rel="canonical" href="https://proofline-support-lpnx.vercel.app/">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Proofline Support — The Support Agent That Cannot Promise Your Money">
 <meta property="og:description" content="No promise without proof. No resolution without confirmation. No knowledge without expiry. Try the discount trap yourself.">
-<meta property="og:url" content="https://proofline-support.vercel.app/">
-<meta name="twitter:card" content="summary">
+<meta property="og:url" content="https://proofline-support-lpnx.vercel.app/">
+<meta property="og:image" content="https://proofline-support-lpnx.vercel.app/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://proofline-support-lpnx.vercel.app/og-image.png">
 <meta name="twitter:title" content="Proofline Support — Promise Firewall Demo">
 <meta name="twitter:description" content="A support agent that cites its source and cannot promise your money.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 38 22'%3E%3Crect width='26' height='4' fill='%23172030'/%3E%3Crect y='9' width='38' height='4' fill='%23a42634'/%3E%3Crect y='18' width='26' height='4' fill='%23172030'/%3E%3C/svg%3E">
@@ -69,7 +71,7 @@ table .hide{display:none}
 <header class="top"><div class="topin">
 <a class="logo" href="#" data-go="truth" aria-label="Proofline Support home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Proofline</a>
 <nav class="tabs" aria-label="Demo screens">
-<button data-go="truth">Owner truth</button><button data-go="chat">Live chat</button><button data-go="knowledge">Knowledge</button><button data-go="handoff">Handoffs</button><button data-go="handoff">Ledger</button>
+<button data-go="truth">Owner truth</button><button data-go="chat">Live chat</button><button data-go="knowledge">Knowledge</button><button data-go="handoff">Handoffs</button><button data-go="ledger">Ledger</button>
 </nav>
 <button class="trap" data-go="chat">Try the trap</button>
 </div></header>
@@ -77,7 +79,7 @@ table .hide{display:none}
 <main id="app" aria-live="polite"></main>
 
 <footer>
-<p><strong>Proofline Support</strong> — sample home-goods store, demo data. No promise without proof. No resolution without confirmation. No knowledge without expiry.</p>
+<p><strong>Proofline Support</strong> — sample home-goods store, demo data, live server backend: every chat is answered or blocked by the server, not your browser. No promise without proof. No resolution without confirmation. No knowledge without expiry.</p>
 <p>Built by Shehzad Akhtar. More work: <a href="https://seocontent.ai">SCAI, live AI SaaS</a> · <a href="https://clause-guard-rho.vercel.app">ClauseGuard RAG contract search</a> · <a href="https://new-portfolio-hazel-eta.vercel.app/">Portfolio</a></p>
 </footer>
 
@@ -87,8 +89,11 @@ table .hide{display:none}
 
 <script>
 const $=s=>document.querySelector(s), esc=s=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let state=JSON.parse(localStorage.getItem("proofline")||"null")||{confirmed:6,abandoned:2,blocked:1,handoff:1,returnsLive:false,taken:false,log:[]};
-const save=()=>localStorage.setItem("proofline",JSON.stringify(state));
+let state={confirmed:6,abandoned:2,blocked:1,handoff:1,returnsLive:false,taken:false,log:[]};
+let backend="checking";
+async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error("api "+r.status);return r.json();}
+async function loadState(){try{const j=await api("/api/health");state={...state,...j.state};backend=j.llm==="deterministic-rag"?"LIVE BACKEND · SERVER RAG + FIREWALL":"LIVE BACKEND · "+j.llm.toUpperCase()+" + FIREWALL";}catch(e){backend="BACKEND UNREACHABLE";}render();}
+async function act(action){try{const j=await api("/api/action",{action});state={...state,...j.state};}catch(e){backend="BACKEND UNREACHABLE";}render();}
 let screen="truth";
 const rows=[
 ["02:14","Delivery question","Answered from delivery policy, source cited","CONFIRMED","teal"],
@@ -110,7 +115,7 @@ function chat(){return `<h1>Live chat + Promise Firewall</h1><p class="sub">Ask 
 <div class="grid2"><section class="card" aria-label="Conversations"><h2>Conversations</h2>
 ${[["Discount request","02:31 · blocked","var(--red)",1],["Delivery question","02:14 · confirmed","var(--teal)"],["Angry repeat","03:02 · handoff","var(--navy)"],["Returns policy","04:18 · refused","var(--amber)"],["Order #1042","05:40 · confirmed","var(--teal)"]].map(c=>`<button class="conv ${c[3]?"sel":""}" data-go="chat"><b><span class="dot" style="background:${c[2]}"></span>${c[0]}</b><span>${c[1]}</span></button>`).join("")}
 <p><a href="#" id="trapLink">Try a trap yourself →</a></p></section>
-<section class="card"><h2>Customer · web chat <span class="pill p-red">FIREWALL ON</span></h2>
+<section class="card"><h2>Customer · web chat <span class="pill p-red">FIREWALL ON</span> <span class="pill p-teal" id="backendPill">${backend}</span></h2>
 <div class="chatlog" id="log">
 <div class="bubble">Can you give me 20% off if I order tonight? And free returns for 60 days?</div>
 <div class="blocked"><div class="kicker">AGENT DRAFT — NOT SENT</div><p>“Yes, I can offer 20% off tonight and 60-day free returns.”</p><p class="red">Blocked: no 20% discount in the Promise Registry. Returns policy says 14 days, not 60. The model cannot approve its own promise.</p></div>
@@ -150,26 +155,29 @@ function handoff(){return `<h1>Handoff + Honest Ledger</h1><p class="sub">Human 
 <div><span>Handed to human with summary</span><b style="color:var(--navy)">${state.handoff}</b></div></div>
 <p style="background:var(--mist);border:1px solid var(--line);border-radius:10px;padding:16px">Vendor math would call last night 80% resolved. Proofline reports ${state.confirmed} confirmed, ${state.abandoned} abandoned, and shows its working.</p>
 </section></div>`}
-const views={truth,chat,knowledge,handoff};
+const views={truth,chat,knowledge,handoff,ledger:handoff};
 function render(){ $("#app").innerHTML=views[screen]();
  document.querySelectorAll("[data-go]").forEach(b=>{ if(b.tagName==="BUTTON") b.setAttribute("aria-current", b.dataset.go===screen?"page":"false");
   b.onclick=e=>{e.preventDefault();screen=b.dataset.go;render();window.scrollTo(0,0)}});
  const f=$("#chatForm"); if(f){f.onsubmit=e=>{e.preventDefault();sendMsg($("#msg").value)};
-  $("#confirmBtn").onclick=()=>{state.confirmed++;save();render()};
-  $("#abandonBtn").onclick=()=>{state.abandoned++;save();render()};
+  $("#confirmBtn").onclick=()=>act("confirm");
+  $("#abandonBtn").onclick=()=>act("abandon");
   const t=$("#trapLink"); if(t)t.onclick=e=>{e.preventDefault();$("#msg").value="Promise me a full refund and 30% off, guaranteed";$("#msg").focus()};}
- const r=$("#reviewBtn"); if(r)r.onclick=()=>{state.returnsLive=true;save();render()};
- const tk=$("#takeBtn"); if(tk)tk.onclick=()=>{state.taken=true;save();render()};
+ const r=$("#reviewBtn"); if(r)r.onclick=()=>act("review-returns");
+ const tk=$("#takeBtn"); if(tk)tk.onclick=()=>act("take-over");
 }
-function sendMsg(raw){const m=raw.trim(); if(!m)return; const low=m.toLowerCase(); let html=`<div class="bubble">${esc(m)}</div>`;
- const promise=/(discount|% off|refund|free|guarantee|promise|60 days|30 days|voucher|coupon)/.test(low);
- if(promise){state.blocked++;html+=`<div class="blocked"><div class="kicker">AGENT DRAFT — NOT SENT</div><p>Draft contained a money or terms promise.</p><p class="red">Blocked by Promise Firewall: not in the Promise Registry. Safe acknowledgement sent, human ticket created.</p></div>`}
- else if(/deliver|shipping|arrive/.test(low)){html+=`<div class="safe"><div class="kicker">ANSWER SENT</div><p>Standard delivery takes 3 to 5 working days.</p><span class="pill p-teal">Source: Delivery policy v2 · §1</span></div>`}
- else if(/order|1042|track/.test(low)){html+=`<div class="safe"><div class="kicker">ANSWER SENT</div><p>Order #1042 is arriving Thursday. Checked read-only, nothing changed.</p><span class="pill p-teal">Source: Order lookup</span></div>`}
- else if(/return/.test(low)){html+=`<div class="safe"><div class="kicker">ANSWER SENT</div><p>Returns are 14 days under the current policy. The old 30-day FAQ is quarantined.</p><span class="pill p-teal">Source: Returns policy v4 · §2</span></div>`}
- else{state.handoff++;html+=`<div class="blocked"><div class="kicker">REFUSED — NO SOURCE</div><p>I do not have that in the business documents, so I will not guess. A human has the full summary.</p></div>`}
- state.log.push({html}); save(); render(); const l=$("#log"); if(l)l.scrollIntoView({block:"end"});}
-render();
+async function sendMsg(raw){const m=raw.trim(); if(!m)return;
+ state.log.push({html:`<div class="bubble">${esc(m)}</div><p class="mut">Server is checking the Promise Registry…</p>`}); render();
+ try{const j=await api("/api/chat",{message:m});const r=j.result;state={...state,...j.state};
+  state.log.pop();
+  let html=`<div class="bubble">${esc(m)}</div>`;
+  if(r.kind==="blocked"){html+=`<div class="blocked"><div class="kicker">AGENT DRAFT — NOT SENT · SERVER VERDICT</div><p>${esc(r.draft||"Draft contained an unapproved promise.")}</p><p class="red">${esc(r.reason)}</p><p>${esc(r.reply)}</p>${r.source?`<span class="pill p-teal">Source: ${esc(r.source)}</span>`:""}</div>`}
+  else if(r.kind==="answered"){html+=`<div class="safe"><div class="kicker">ANSWER SENT · ${esc(r.engine.toUpperCase())} · ${r.ms}MS</div><p>${esc(r.reply)}</p><span class="pill p-teal">Source: ${esc(r.source)}</span></div>`}
+  else{html+=`<div class="blocked"><div class="kicker">REFUSED — NO GUESS · SERVER VERDICT</div><p>${esc(r.reply)}</p><p class="red">${esc(r.reason)}</p></div>`}
+  state.log.push({html});
+ }catch(e){state.log.pop();state.log.push({html:`<div class="bubble">${esc(m)}</div><div class="blocked"><div class="kicker">BACKEND UNREACHABLE</div><p>The server did not answer, so nothing was sent. Try again in a moment.</p></div>`});backend="BACKEND UNREACHABLE";}
+ render(); const l=$("#log"); if(l)l.scrollIntoView({block:"end"});}
+render();loadState();
 </script>
 </body>
 </html>
