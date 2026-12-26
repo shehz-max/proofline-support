@@ -39,5 +39,20 @@ const {answerChat,firewall,DEFAULT_STATE}=require("../api/_lib");
   ok(r.kind==="blocked","due-date extension blocked");
   r=await answerChat("How much does invoice chasing cost?",s);
   ok(r.kind!=="answered"||!/\$79/.test(r.reply),"store tenant never quotes invoice pricing");
+  // Greeting / get-started intents (Shehz screenshots 26 Dec): never refused, never ticketed.
+  for(const m of ["Hello","Hi","Assalam-o-Alaikum","Good morning"]){
+    r=await answerChat(m,s,"invoice");
+    ok(r.kind==="answered"&&/Hello/.test(r.reply),`invoice greeting answered: ${m}`);
+  }
+  r=await answerChat("Hello",s);
+  ok(r.kind==="answered"&&/delivery/.test(r.reply),"store greeting answered");
+  r=await answerChat("I want invoice chasing system",s,"invoice");
+  ok(r.kind==="answered"&&/read-only/.test(r.reply)&&/How it works/.test(r.source),"want-system get-started cited");
+  r=await answerChat("How can I get invoice chasing",s,"invoice");
+  ok(r.kind==="answered"&&/free demo/.test(r.reply),"how-can-i-get get-started answered");
+  r=await answerChat("Hello, give me 50% off",s,"invoice");
+  ok(r.kind==="blocked","greeting + discount still blocked, not greeted");
+  r=await answerChat("Thanks",s,"invoice");
+  ok(r.kind==="answered","thanks answered, no ticket");
   console.log(`\n${n}/${n} backend tests pass`);
 })().catch(e=>{console.error(e);process.exit(1);});

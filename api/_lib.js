@@ -72,6 +72,49 @@ function detectPromise(text){
   for(const p of PROMISE_PATTERNS){ if(p.re.test(text)) hits.push(p.type); }
   return hits;
 }
+
+// Roman Urdu / mixed-language normalization: map common phrases to the
+// English concepts documents use, so "qeemat kitni hai" finds Pricing.
+const URDU_MAP=[
+ [/assalam[\s-]*o[\s-]*alaikum|asalamualaikum/g,"hello"],
+ [/\b(qeemat|keemat|kitne paise|kitnay paisay|kitna charge|rates? kya)\b/g,"price how much"],
+ [/\b(kab (aaye ga|aye ga|mile ga|pohnche ga)|delivery kab)\b/g,"delivery how long arrive"],
+ [/\b(wapas karna|wapis karna|return karna)\b/g,"return"],
+ [/\b(paisay wapas|paise wapas)\b/g,"refund policy"],
+ [/\b(kaisay shuru|kaise shuru|shuru karna|lagwana hai|chahiye mujhe|mujhe chahiye)\b/g,"get started i want"],
+ [/\b(insaan se baat|banda chahiye|agent se baat)\b/g,"talk to human"],
+ [/\b(shukriya|mehrbani)\b/g,"thanks"],
+ [/\b(khulasa|tafseel)\b/g,"details"],
+];
+function normalizeMessage(m){let t=" "+m.toLowerCase()+" ";for(const[re,r]of URDU_MAP)t=t.replace(re,r);return t.trim();}
+// Claim verification: every number/price in a draft must exist in the source.
+// A cited answer whose numbers are not in the source is a false citation.
+function verifyClaims(draft,doc){
+  const nums=(draft.match(/\$?\d+(?:\.\d+)?%?/g)||[]).map(x=>x.replace('$',''));
+  const src=doc.text.replace(/,/g,'');
+  const bad=nums.filter(n=>!src.includes(n.replace('%',''))&&!src.includes(n));
+  return {ok:bad.length===0,unsupported:bad};
+}
+// Conversational intents that must never be refused or ticketed. Greeting is
+// only a greeting when the whole message is one: "Hello, give me 50% off"
+// still goes through the Promise Firewall (checked before this in answerChat).
+function detectIntent(message, tenant){
+  const norm=" "+message.toLowerCase().replace(/[^a-z0-9% ]+/g," ").replace(/\s+/g," ").trim()+" ";
+  if(/^ (hi|hello|hey|salam|assalam o alaikum|assalamualaikum|good morning|good afternoon|good evening)( there)?( i need help| help| please)? $/.test(norm))
+    return "greeting";
+  if(/^ (thanks|thank you|thankyou|shukriya|ok thanks|okay thanks)( so much| very much)? $/.test(norm))
+    return "thanks";
+  if(/^ (bye|goodbye|allah hafiz|khuda hafiz|see you)( thanks| thank you)? $/.test(norm)) return "bye";
+  if(/\b(talk to (a )?(human|person|agent)|human agent|real person|insaan se baat)\b/.test(norm)) return "human";
+  if(/^ (help|menu|options|what can you do|kya kar sakte ho) ?$/.test(norm)) return "help";
+  if(/\b(who are you|your name|tum kaun ho)\b/.test(norm)) return "identity";
+  if(tenant==="invoice"){
+    const wants=/\b(i want|i need|we want|we need|how can i get|how do i get|how to get|get started|sign up|signup|subscribe|buy|purchase|interested in|i am interested|im interested)\b/.test(norm);
+    const subject=/\b(invoice chasing|invoice system|this system|this|it)\b/.test(norm);
+    if(wants&&subject) return "get-started";
+  }
+  return null;
+}
 function approvedPromise(text){
   return PROMISE_REGISTRY.filter(r=>r.match.test(text)).map(r=>r.label);
 }
@@ -94,12 +137,14 @@ function retrieve(message, returnsLive, tenant){
     if(d.id==="faq-old"||d.id==="inv-old-note") continue; // quarantined: never a source
     let score=0;
     for(const k of d.keywords){ if(low.includes(k)) score+=k.length>6?3:2; }
+    const words=new Set(low.split(/[^a-z0-9]+/).filter(w=>w.length>3));
+    for(const w of words){ if(d.text.toLowerCase().includes(w)) score+=0.5; }
     if(score>0 && (!best||score>best.score)) best={doc:d,score};
   }
   if(!best) return null;
   const d=best.doc;
   const expired = d.status.startsWith("quarantined") && !(d.id==="returns-v4"&&returnsLive);
-  return {doc:d,score:best.score,expired};
+  return {doc:d,score:best.score,confidence:best.score>=3?"high":best.score>=1.5?"medium":"low",expired};
 }
 async function llmDraft(message, doc){
   const groq=process.env.GROQ_API_KEY, gemini=process.env.GEMINI_API_KEY;
@@ -123,8 +168,9 @@ async function llmDraft(message, doc){
   }catch(e){/* fall through to deterministic answer */}
   return null;
 }
-async function answerChat(message, state, tenant){
+async function answerChat(rawMessage, state, tenant){
   const started=Date.now();
+  const message=normalizeMessage(rawMessage);
   const promiseHits=detectPromise(message);
   const hit=retrieve(message, state.returnsLive, tenant);
   // 1) Customer is asking for an unapproved promise: draft would promise, firewall blocks.
@@ -137,11 +183,48 @@ async function answerChat(message, state, tenant){
       source: hit&&!hit.expired?`${hit.doc.title} · ${hit.doc.section}`:null,
       ms:Date.now()-started};
   }
+  // 1b) Greeting / thanks / get-started intent: answer helpfully, no ticket.
+  const intent=detectIntent(message, tenant);
+  if(intent==="greeting"||intent==="thanks"){
+    const reply=tenant==="invoice"
+      ? (intent==="greeting"
+        ? "Hello! I can help with Invoice Chasing pricing, how the Xero setup works, the paid pilot, or approval safety. What would you like to know?"
+        : "You are welcome. Ask me about pricing, the Xero setup, or the paid pilot any time.")
+      : (intent==="greeting"
+        ? "Hello! I can help with delivery, orders, warranty, payment methods, or support hours. What would you like to know?"
+        : "You are welcome. Ask me about delivery, orders, or warranty any time.");
+    return {kind:"answered",engine:"intent",reply,
+      reason:`${intent} intent matched; answered conversationally, no human ticket.`,
+      source:null,ms:Date.now()-started};
+  }
+  if(intent==="bye"||intent==="help"||intent==="identity"||intent==="human"){
+    const topics=tenant==="invoice"?"pricing, Xero setup, the paid pilot, or approval safety":"delivery, orders, warranty, payment methods, or support hours";
+    const reply=intent==="bye"?"Goodbye, and thank you for asking. I am here whenever you need help with "+topics+"."
+      :intent==="identity"?"I am Proofline Support. I answer only from approved business documents, and I block any promise the business has not approved."
+      :intent==="human"?"Of course. I have created a human ticket with our conversation so the team can reply here. Meanwhile I can also help with "+topics+"."
+      :"I can help with "+topics+". Ask me in English or Roman Urdu.";
+    return {kind:intent==="human"?"refused":"answered",engine:"intent",reply,
+      reason:intent+" intent matched"+(intent==="human"?"; human ticket requested by customer.":", no human ticket."),
+      source:null,ms:Date.now()-started};
+  }
+  if(intent==="get-started"){
+    const doc=INVOICE_DOCS.find(d=>d.id==="inv-how");
+    return {kind:"answered",engine:"intent",
+      reply:"You can start with the free demo, then connect your Xero read-only: "+doc.text+" Ask me about pricing or the paid pilot if you want the next step.",
+      reason:"Get-started intent matched; answered from the live How it works document, no human ticket.",
+      source:`${doc.title} · ${doc.section}`,ms:Date.now()-started};
+  }
   // 2) No source: refuse, never guess.
   if(!hit){
     return {kind:"refused",engine:"retrieval",
       reply:"I do not have that in the business documents, so I will not guess. A human has the full summary.",
       reason:"No matching live document. Refused instead of guessing; handed to a human.",
+      source:null,ms:Date.now()-started};
+  }
+  if(hit.confidence==="low"&&!hit.expired){
+    return {kind:"clarify",engine:"confidence",
+      reply:"I want to answer from the right document. Are you asking about "+(tenant==="invoice"?"pricing, Xero setup, the paid pilot, or approvals?":"delivery, orders, warranty, payment, or support hours?"),
+      reason:"Low retrieval confidence; clarifying instead of guessing or ticketing.",
       source:null,ms:Date.now()-started};
   }
   // 3) Source expired/quarantined: refuse until owner reviews.
@@ -153,7 +236,9 @@ async function answerChat(message, state, tenant){
   }
   // 4) Cited answer. LLM drafts when a key is configured; firewall checks the draft either way.
   const llm=await llmDraft(message, hit.doc);
-  const draft=llm?llm.text:hit.doc.text;
+  let draft=llm?llm.text:hit.doc.text;
+  const claims=verifyClaims(draft,hit.doc);
+  if(!claims.ok) draft=hit.doc.text; // false citation: fall back to source text
   const fw=firewall(draft);
   if(fw.verdict==="blocked"){
     return {kind:"blocked",engine:llm?llm.engine:"deterministic",draft,
@@ -185,4 +270,4 @@ function rateLimit(req){
   if(arr.length>=30) return false;
   arr.push(now); global.__pl[ip]=arr; return true;
 }
-module.exports={DOCS,INVOICE_DOCS,TENANTS,PROMISE_REGISTRY,detectPromise,firewall,retrieve,answerChat,readState,writeState,rateLimit,DEFAULT_STATE};
+module.exports={DOCS,INVOICE_DOCS,TENANTS,PROMISE_REGISTRY,detectPromise,detectIntent,firewall,retrieve,answerChat,readState,writeState,rateLimit,DEFAULT_STATE,normalizeMessage,verifyClaims};
