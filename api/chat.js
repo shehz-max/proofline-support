@@ -1,4 +1,4 @@
-const {answerChat,readState,writeState,rateLimit,visitorId,remember,history,recordEvent,getStore,loadStore,persistStore,proposeAction,executeAction}=require("./_lib");
+const {answerChat,readState,writeState,rateLimit,visitorId,remember,history,recordEvent,getStore,loadStore,persistStore,proposeAction,executeAction,signVisitor}=require("./_lib");
 const ALLOWED=["https://invoice-chasing-demo.vercel.app","https://proofline-support-lpnx.vercel.app"];
 async function emailTicket(ticket){
   const key=process.env.RESEND_API_KEY;
@@ -55,7 +55,7 @@ module.exports=async(req,res)=>{
       confirmToken:token,visitor,tenant});
   }
   const prior=history(visitor,tenant);
-  const result=await answerChat(message,state,tenant);
+  const result=await answerChat(message,state,tenant,prior);
   result.memoryTurns=prior.length;
   remember(visitor,tenant,"customer",message,result.kind);
   remember(visitor,tenant,"agent",result.reply||"",result.kind);
@@ -71,7 +71,8 @@ module.exports=async(req,res)=>{
     ticket.visitor=visitor;ticket.history=history(visitor,tenant).slice(-10);
     getStore().tickets.push(ticket);await persistStore();
   }
-  writeState(res,state);
-  res.setHeader("Set-Cookie",`proofline_visitor=${visitor}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+  const stateCookie=Buffer.from(JSON.stringify(state)).toString("base64url");
+  res.setHeader("Set-Cookie",[`proofline_state=${stateCookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`,
+    `proofline_visitor=${signVisitor(visitor)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`]);
   res.status(200).json({result,state,ticket,tenant,visitor});
 };

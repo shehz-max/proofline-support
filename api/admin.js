@@ -56,8 +56,8 @@ module.exports=async(req,res)=>{
     return res.status(200).json({ok:true,promise:item});
   }
   if(req.method==="POST"&&body.op==="import"){
-    if(body.tenants)s.tenants=body.tenants;
-    if(body.promises)s.promises=body.promises;
+    if(body.tenants){if(typeof body.tenants!=="object"||!Array.isArray(body.tenants.store)||!Array.isArray(body.tenants.invoice))return res.status(400).json({error:"tenants.store and tenants.invoice arrays required"});s.tenants=body.tenants;}
+    if(body.promises){if(!Array.isArray(body.promises))return res.status(400).json({error:"promises array required"});s.promises=body.promises;}
     recordEvent("import",{});await persistStore();
     return res.status(200).json({ok:true});
   }

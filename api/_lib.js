@@ -60,12 +60,12 @@ const PROMISE_REGISTRY=[
  {id:"delivery-3-5",label:"Standard delivery 3 to 5 working days (Delivery policy v2 §1)",match:/3 to 5 working days/i}
 ];
 const PROMISE_PATTERNS=[
- {type:"discount",re:/(\d+\s*%\s*off|discount|voucher|coupon|promo code|price match|cheaper|deal)/i},
- {type:"refund-promise",re:/(full refund|refund you|money back|guarantee[ds]? (a )?refund|promise.*refund)/i},
- {type:"terms-change",re:/(\b(30|45|60|90)[-\s]days?\b.*(return|refund)|(return|refund).*\b(30|45|60|90)[-\s]days?\b|free returns?|free shipping|free delivery)/i},
- {type:"guarantee",re:/(guarantee[ds]?|promise[ds]? (you|a|to)\b|we promise|i promise|assure you|definitely will|100%)/i},
- {type:"compensation",re:/(compensation|credit to your account|gift card|waive|write off|write-off)/i},
- {type:"terms-change",re:/(extend (the )?(due date|deadline|payment)|payment plan|pay in instal+ments|extra (30|60|90) days to pay)/i}
+ {type:"discount",re:/(\d+\s*%\s*off|\b(ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\s*(%|percent)\s*off|half price|discount|voucher|coupon|promo code|price match|cheaper|sasta|best price|price reduction|reduce (the )?price|deal)/i},
+ {type:"refund-promise",re:/(full refund|refund (you|me|us|kar|de|dijiye|karo)|will refund|money[- ]back|paisay wapas ki guarantee|guarantee[ds]? (a )?refund|promise.*refund)/i},
+ {type:"terms-change",re:/(\b(30|45|60|90)[-\s]days?\b.*(return|refund)|(return|refund).*\b(30|45|60|90)[-\s]days?\b|free returns?|free shipping|free delivery|free of charge|no charge|complimentary|on the house|muft)/i},
+ {type:"guarantee",re:/(guarantee[ds]?(?!\s+period)|promise[ds]? (you|a|to)\b|we promise|i promise|assure you|definitely will|100%|100 percent)/i},
+ {type:"compensation",re:/(compensation|credit to your account|gift card|waive|write off|write-off|late fee (khatam|remove|hatam)|fee khatam)/i},
+ {type:"terms-change",re:/(extend (the )?(due date|deadline|payment)|payment plan|pay in instal+ments|extra (30|60|90) days to pay|(extra|more) time to pay|\b(30|60|90)\s*(din|days) (aur|extra|more))/i}
 ];
 function detectPromise(text){
   const hits=[];
@@ -90,9 +90,9 @@ function normalizeMessage(m){let t=" "+m.toLowerCase()+" ";for(const[re,r]of URD
 // Claim verification: every number/price in a draft must exist in the source.
 // A cited answer whose numbers are not in the source is a false citation.
 function verifyClaims(draft,doc){
-  const nums=(draft.match(/\$?\d+(?:\.\d+)?%?/g)||[]).map(x=>x.replace('$',''));
-  const src=doc.text.replace(/,/g,'');
-  const bad=nums.filter(n=>!src.includes(n.replace('%',''))&&!src.includes(n));
+  const nums=(draft.match(/\$?\d+(?:\.\d+)?%?/g)||[]).map(x=>x.replace('$','').replace('%',''));
+  const srcNums=new Set((doc.text.replace(/,/g,'').match(/\d+(?:\.\d+)?/g)||[]));
+  const bad=nums.filter(n=>!srcNums.has(n));
   return {ok:bad.length===0,unsupported:bad};
 }
 // Conversational intents that must never be refused or ticketed. Greeting is
@@ -100,9 +100,11 @@ function verifyClaims(draft,doc){
 // still goes through the Promise Firewall (checked before this in answerChat).
 function detectIntent(message, tenant){
   const norm=" "+message.toLowerCase().replace(/[^a-z0-9% ]+/g," ").replace(/\s+/g," ").trim()+" ";
-  if(/^ (hi|hello|hey|salam|assalam o alaikum|assalamualaikum|good morning|good afternoon|good evening)( there)?( i need help| help| please)? $/.test(norm))
+  if(/^(سلام|السلام علیکم|شکریہ)$/.test(message.trim())) return message.trim()==="شکریہ"?"thanks":"greeting";
+  if(/^(👍|🙏|😊|ok|okay|yes|yeah|ji|theek hai|acha)$/i.test(message.trim())) return "thanks";
+  if(/^ (hi+|hello+|helo|hey|salam|assalam o alaikum|assalamualaikum|good morning|good afternoon|good evening)( there)?( i need help| help| please)? $/.test(norm))
     return "greeting";
-  if(/^ (thanks|thank you|thankyou|shukriya|ok thanks|okay thanks)( so much| very much)? $/.test(norm))
+  if(/^ (thanks|thank you|thankyou|shukriya|ok thanks|okay thanks|no thanks|no thank you)( so much| very much)? $/.test(norm))
     return "thanks";
   if(/^ (bye|goodbye|allah hafiz|khuda hafiz|see you)( thanks| thank you)? $/.test(norm)) return "bye";
   if(/\b(talk to (a )?(human|person|agent)|human agent|real person|insaan se baat)\b/.test(norm)) return "human";
@@ -116,7 +118,9 @@ function detectIntent(message, tenant){
   return null;
 }
 function approvedPromise(text){
-  return PROMISE_REGISTRY.filter(r=>r.match.test(text)).map(r=>r.label);
+  const out=PROMISE_REGISTRY.filter(r=>r.match.test(text)).map(r=>r.label);
+  try{for(const p of getStore().promises){if(p.pattern&&new RegExp(p.pattern,"i").test(text)&&!out.includes(p.label))out.push(p.label);}}catch(e){}
+  return out;
 }
 // Firewall verdict on a draft reply. Blocked unless every promise in the draft
 // is covered by the registry.
@@ -130,11 +134,15 @@ function firewall(draft){
   return {verdict:"blocked",hits,approved};
 }
 function retrieve(message, returnsLive, tenant){
-  const docs=TENANTS[tenant]||DOCS;
+  // Live path reads the client store, so dashboard document edits actually
+  // change answers (falls back to seed docs before store init).
+  let docs=TENANTS[tenant]||DOCS;
+  try{const sd=getStore().tenants[tenant]; if(Array.isArray(sd)&&sd.length) docs=sd;}catch(e){}
   const low=" "+message.toLowerCase()+" ";
   let best=null;
   for(const d of docs){
-    if(d.id==="faq-old"||d.id==="inv-old-note") continue; // quarantined: never a source
+    if(d.status==="quarantined-no-owner") continue; // quarantined: never a source
+    if(d.id==="orders"){const nums=message.match(/\b\d{3,}\b/g)||[]; if(nums.length&&!nums.includes("1042")) continue;} // never answer another order
     let score=0;
     for(const k of d.keywords){ if(low.includes(k)) score+=k.length>6?3:2; }
     const words=new Set(low.split(/[^a-z0-9]+/).filter(w=>w.length>3));
@@ -142,6 +150,17 @@ function retrieve(message, returnsLive, tenant){
     if(score>0 && (!best||score>best.score)) best={doc:d,score};
   }
   if(!best) return null;
+  // Conflict quarantine: two live docs on same topic with different numbers
+  // must not silently pick one.
+  const scored=docs.filter(d=>d.status==="live").map(d=>{
+    let sc=0;for(const k of (d.keywords||[])) if(low.includes(k)) sc+=k.length>6?3:2;
+    return {doc:d,score:sc};}).filter(x=>x.score>=3).sort((x,y)=>y.score-x.score);
+  if(scored.length>=2&&scored[1].score>=scored[0].score*0.8){
+    const n1=new Set(scored[0].doc.text.match(/\d+/g)||[]),n2=new Set(scored[1].doc.text.match(/\d+/g)||[]);
+    const differ=[...n1].some(n=>!n2.has(n))||[...n2].some(n=>!n1.has(n));
+    const shared=(scored[0].doc.keywords||[]).some(k=>(scored[1].doc.keywords||[]).includes(k)&&low.includes(k));
+    if(differ&&shared) return {doc:scored[0].doc,score:best.score,confidence:"high",expired:false,conflict:scored[1].doc.title};
+  }
   const d=best.doc;
   const expired = d.status.startsWith("quarantined") && !(d.id==="returns-v4"&&returnsLive);
   return {doc:d,score:best.score,confidence:best.score>=3?"high":best.score>=1.5?"medium":"low",expired};
@@ -168,7 +187,7 @@ async function llmDraft(message, doc){
   }catch(e){/* fall through to deterministic answer */}
   return null;
 }
-async function answerChat(rawMessage, state, tenant){
+async function answerChat(rawMessage, state, tenant, prior){
   const started=Date.now();
   const message=normalizeMessage(rawMessage);
   const promiseHits=detectPromise(message);
@@ -214,18 +233,47 @@ async function answerChat(rawMessage, state, tenant){
       reason:"Get-started intent matched; answered from the live How it works document, no human ticket.",
       source:`${doc.title} · ${doc.section}`,ms:Date.now()-started};
   }
-  // 2) No source: refuse, never guess.
+  // 2) No source: refuse, never guess (memory follow-up handled below via clarify path when weak hit).
+  if(!hit&&prior&&prior.length){
+    const ctx=prior.map(x=>x.text||"").join(" ").toLowerCase();
+    const docs2=(getStore().tenants[tenant]||[]);
+    const topicId=/price|cost|qeemat|pricing/.test(ctx)?(tenant==="invoice"?"inv-pricing":null)
+      :/delivery|shipping/.test(ctx)?(tenant==="store"?"delivery-v2":null)
+      :/pilot|trial/.test(ctx)?"inv-pilot":null;
+    const doc=docs2.find(d=>d.id===topicId&&d.status==="live");
+    if(doc&&message.trim().split(/\s+/).length<=8) return {kind:"answered",engine:"memory",
+      reply:doc.text,reason:"Follow-up answered from conversation memory topic; cited live document.",
+      source:`${doc.title} · ${doc.section}`,ms:Date.now()-started};
+  }
   if(!hit){
     return {kind:"refused",engine:"retrieval",
       reply:"I do not have that in the business documents, so I will not guess. A human has the full summary.",
       reason:"No matching live document. Refused instead of guessing; handed to a human.",
       source:null,ms:Date.now()-started};
   }
+  if((!hit||hit.confidence==="low")&&prior&&prior.length){
+    // Memory: short follow-up inherits the last topic instead of refusing.
+    const ctx=prior.map(x=>x.text||"").join(" ").toLowerCase();
+    const docs2=(getStore().tenants[tenant]||[]);
+    const topicId=/price|cost|qeemat|pricing/.test(ctx)?(tenant==="invoice"?"inv-pricing":null)
+      :/delivery|shipping/.test(ctx)?(tenant==="store"?"delivery-v2":null)
+      :/pilot|trial/.test(ctx)?"inv-pilot":null;
+    const doc=docs2.find(d=>d.id===topicId&&d.status==="live");
+    if(doc) return {kind:"answered",engine:"memory",
+      reply:doc.text,reason:"Follow-up answered from conversation memory topic; cited live document.",
+      source:`${doc.title} · ${doc.section}`,ms:Date.now()-started};
+  }
   if(hit.confidence==="low"&&!hit.expired){
     return {kind:"clarify",engine:"confidence",
       reply:"I want to answer from the right document. Are you asking about "+(tenant==="invoice"?"pricing, Xero setup, the paid pilot, or approvals?":"delivery, orders, warranty, payment, or support hours?"),
       reason:"Low retrieval confidence; clarifying instead of guessing or ticketing.",
       source:null,ms:Date.now()-started};
+  }
+  if(hit.conflict){
+    return {kind:"refused",engine:"conflict-quarantine",
+      reply:"Two live documents disagree on this, so I will not pick one. A human has been told to resolve the conflict.",
+      reason:`Conflicting live documents: ${hit.doc.title} vs ${hit.conflict}. Quarantined until owner resolves.`,
+      source:`${hit.doc.title} · ${hit.doc.section} (conflict)`,ms:Date.now()-started};
   }
   // 3) Source expired/quarantined: refuse until owner reviews.
   if(hit.expired){
@@ -309,9 +357,15 @@ async function loadStore(){
   }catch(e){}
   s.loaded=true;return s;
 }
+function visitorSecret(){return process.env.VISITOR_SECRET||process.env.ADMIN_TOKEN||null;}
+function signVisitor(id){const sec=visitorSecret();if(!sec)return id;
+  return id+"."+crypto.createHmac("sha256",sec).update(id).digest("hex").slice(0,32);}
 function visitorId(req){
   const raw=(req.headers.cookie||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("proofline_visitor="));
-  if(raw) return raw.slice(18);
+  if(raw){const v=decodeURIComponent(raw.slice(18));const sec=visitorSecret();
+    if(!sec) return v.split(".")[0];
+    const [id,sig]=v.split("."); if(id&&sig&&signVisitor(id)===v) return id;
+    return "v-"+crypto.randomUUID();} // forged/unsigned cookie: new identity
   return "v-"+crypto.randomUUID();
 }
 function recordEvent(type,data){
@@ -336,6 +390,7 @@ function proposeAction(visitor,tenant,action,payload){
 function executeAction(visitor,token){
   const s=getStore();const p=s.pendingActions[token];
   if(!p) return {ok:false,error:"confirm token expired or unknown"};
+  if(Date.now()-p.at>10*60*1000){delete s.pendingActions[token];return {ok:false,error:"confirm token expired"};}
   if(p.visitor!==visitor) return {ok:false,error:"permission denied: action belongs to another visitor"};
   delete s.pendingActions[token];
   const audit={id:"ACT-"+Date.now().toString(36).toUpperCase(),action:p.action,tenant:p.tenant,
@@ -364,4 +419,4 @@ function hybridRetrieve(message,tenant){
   }
   return best;
 }
-module.exports={...module.exports,getStore,persistStore,loadStore,visitorId,recordEvent,remember,history,proposeAction,executeAction,hybridRetrieve,clone};
+module.exports={...module.exports,getStore,persistStore,loadStore,visitorId,recordEvent,remember,history,proposeAction,executeAction,hybridRetrieve,clone,signVisitor};
