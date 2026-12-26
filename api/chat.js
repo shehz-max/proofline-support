@@ -5,9 +5,10 @@ async function emailTicket(ticket){
   if(!key){
     if(process.env.TICKET_WEBHOOK_URL){
       try{const r=await fetch(process.env.TICKET_WEBHOOK_URL,{method:"POST",
-        headers:{"Content-Type":"application/json"},body:JSON.stringify(ticket)});return r.ok;}catch(e){return false;}
+        headers:{"Content-Type":"application/json"},body:JSON.stringify(ticket)});
+        return {ok:r.ok,error:r.ok?null:"webhook HTTP "+r.status};}catch(e){return {ok:false,error:"webhook request failed"};}
     }
-    return false;
+    return {ok:false,error:"RESEND_API_KEY not configured"};
   }
   try{
     const r=await fetch("https://api.resend.com/emails",{method:"POST",
@@ -16,8 +17,11 @@ async function emailTicket(ticket){
         to:[process.env.TICKET_EMAIL||"shehzad.akhtar124@gmail.com"],
         subject:"[Proofline human ticket "+ticket.id+"] "+ticket.kind,
         text:"A Proofline human ticket was created.\n\nTicket: "+ticket.id+"\nKind: "+ticket.kind+"\nSource site: "+ticket.source+"\nCustomer message: "+ticket.message+"\nReason: "+ticket.reason+"\nSafe reply sent: "+ticket.reply+"\nTime: "+ticket.time+"\n\nNo unapproved promise was sent to the customer."})});
-    return r.ok;
-  }catch(e){return false;}
+    if(r.ok) return {ok:true,error:null};
+    let detail="";
+    try{const j=await r.json();detail=String(j.message||j.name||"").slice(0,200);}catch(e){}
+    return {ok:false,error:"Resend HTTP "+r.status+(detail?": "+detail:"")};
+  }catch(e){return {ok:false,error:"Resend request failed"};}
 }
 module.exports=async(req,res)=>{
   const origin=req.headers.origin||"";
@@ -67,7 +71,8 @@ module.exports=async(req,res)=>{
       source:String((req.body&&req.body.source)||origin||"proofline").slice(0,80),
       message,reason:result.reason||result.kind,reply:result.reply||"",
       time:new Date().toISOString(),emailed:false};
-    ticket.emailed=await emailTicket(ticket);
+    const emailResult=await emailTicket(ticket);
+    ticket.emailed=emailResult.ok;ticket.emailError=emailResult.error;
     ticket.visitor=visitor;ticket.history=history(visitor,tenant).slice(-10);
     getStore().tickets.push(ticket);await persistStore();
   }
