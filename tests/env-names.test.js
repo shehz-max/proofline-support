@@ -1,0 +1,13 @@
+const assert=require('assert');
+process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.supabase.co/';
+process.env.SUPABASE_SERVICE_ROLE_KEY='test-service-key';
+process.env.PROOFLINE_ADMIN_TOKEN='test-admin';
+process.env.RESEND_KEY='test-resend';
+const {env,configStatus,getStore}=require('../api/_lib');
+assert.equal(env('SUPABASE_URL'),'https://example.supabase.co/');
+assert.equal(env('SUPABASE_SERVICE_KEY'),'test-service-key');
+assert.equal(env('ADMIN_TOKEN'),'test-admin');
+assert.equal(env('RESEND_API_KEY'),'test-resend');
+assert.deepEqual(configStatus(),{supabaseUrl:true,supabaseServiceKey:true,persistence:'supabase',adminToken:true,resendApiKey:true,llm:'deterministic-rag'});
+assert.equal(getStore().persistence,'supabase');
+console.log('env-names: pass');

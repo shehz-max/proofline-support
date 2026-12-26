@@ -3,10 +3,10 @@
 // set by the owner in Vercel settings, never in chat. Persistence is
 // Supabase when SUPABASE_URL + SUPABASE_SERVICE_KEY are set, else in-memory
 // per instance (reported honestly in the response).
-const {getStore,loadStore,persistStore,recordEvent}=require("./_lib");
+const {getStore,loadStore,persistStore,recordEvent,env,configStatus}=require("./_lib");
 module.exports=async(req,res)=>{
   res.setHeader("Cache-Control","no-store");
-  const token=process.env.ADMIN_TOKEN;
+  const token=env("ADMIN_TOKEN");
   if(!token) return res.status(503).json({error:"ADMIN_TOKEN not configured in Vercel settings",
     setup:["Vercel project > Settings > Environment Variables","Add ADMIN_TOKEN (long random value)","Add SUPABASE_URL + SUPABASE_SERVICE_KEY for durable database","Add RESEND_API_KEY for ticket auto-email","Redeploy"]});
   const given=(req.headers.authorization||"").replace(/^Bearer /,"");
@@ -18,8 +18,8 @@ module.exports=async(req,res)=>{
       tickets:s.tickets.slice(-100),events:s.events.slice(-100),actions:s.actions.slice(-100),
       persistence:s.persistence,
       layers:["identity","conversation","knowledge","retrieval","answer","promise-firewall","actions","human-handoff","memory","measurement"],
-      ticketEmail:process.env.RESEND_API_KEY?"configured":"pending RESEND_API_KEY",
-      llm:process.env.GROQ_API_KEY?"groq":(process.env.GEMINI_API_KEY?"gemini":"deterministic-rag")});
+      ticketEmail:env("RESEND_API_KEY")?"configured":"pending RESEND_API_KEY",config:configStatus(),
+      llm:configStatus().llm});
   }
   const tenant=body.tenant==="invoice"?"invoice":"store";
   if(req.method==="POST"&&body.op==="upsert-doc"){

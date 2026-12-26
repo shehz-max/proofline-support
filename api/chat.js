@@ -1,7 +1,7 @@
-const {answerChat,readState,writeState,rateLimit,visitorId,remember,history,recordEvent,getStore,loadStore,persistStore,proposeAction,executeAction,signVisitor}=require("./_lib");
+const {answerChat,readState,writeState,rateLimit,visitorId,remember,history,recordEvent,getStore,loadStore,persistStore,proposeAction,executeAction,signVisitor,env}=require("./_lib");
 const ALLOWED=["https://invoice-chasing-demo.vercel.app","https://proofline-support-lpnx.vercel.app"];
 async function emailTicket(ticket){
-  const key=process.env.RESEND_API_KEY;
+  const key=env("RESEND_API_KEY");
   if(!key){
     if(process.env.TICKET_WEBHOOK_URL){
       try{const r=await fetch(process.env.TICKET_WEBHOOK_URL,{method:"POST",

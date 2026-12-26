@@ -1,3 +1,27 @@
+// Env names: canonical names are preferred, common aliases are accepted so a
+// dashboard naming difference cannot silently disable persistence/admin.
+const ENV_ALIASES={
+  SUPABASE_URL:["SUPABASE_URL","NEXT_PUBLIC_SUPABASE_URL","SUPABASE_PROJECT_URL"],
+  SUPABASE_SERVICE_KEY:["SUPABASE_SERVICE_KEY","SUPABASE_SERVICE_ROLE_KEY","SUPABASE_SERVICE_ROLE","SUPABASE_SECRET_KEY","SUPABASE_KEY"],
+  ADMIN_TOKEN:["ADMIN_TOKEN","PROOFLINE_ADMIN_TOKEN","ADMIN_SECRET"],
+  RESEND_API_KEY:["RESEND_API_KEY","RESEND_KEY"],
+  GROQ_API_KEY:["GROQ_API_KEY"],GEMINI_API_KEY:["GEMINI_API_KEY"],
+  VISITOR_SECRET:["VISITOR_SECRET","PROOFLINE_VISITOR_SECRET"]
+};
+function env(name){
+  for(const key of (ENV_ALIASES[name]||[name])){
+    const v=process.env[key];
+    if(typeof v==="string"&&v.trim()) return v.trim().replace(/^['"]|['"]$/g,"");
+  }
+  return undefined;
+}
+function supabaseUrl(){const u=env("SUPABASE_URL");return u?u.replace(/\/+$/,""):undefined;}
+function configStatus(){
+  return {supabaseUrl:Boolean(supabaseUrl()),supabaseServiceKey:Boolean(env("SUPABASE_SERVICE_KEY")),
+    persistence:supabaseUrl()&&env("SUPABASE_SERVICE_KEY")?"supabase":"memory",
+    adminToken:Boolean(env("ADMIN_TOKEN")),resendApiKey:Boolean(env("RESEND_API_KEY")),
+    llm:env("GROQ_API_KEY")?"groq":(env("GEMINI_API_KEY")?"gemini":"deterministic-rag")};
+}
 // Proofline server-side core. Runs on Vercel serverless, never in the browser.
 // Promise Firewall is deterministic code: the model (when configured) can draft,
 // but only this code decides whether a promise may be sent.
@@ -166,7 +190,7 @@ function retrieve(message, returnsLive, tenant){
   return {doc:d,score:best.score,confidence:best.score>=3?"high":best.score>=1.5?"medium":"low",expired};
 }
 async function llmDraft(message, doc){
-  const groq=process.env.GROQ_API_KEY, gemini=process.env.GEMINI_API_KEY;
+  const groq=env("GROQ_API_KEY"), gemini=env("GEMINI_API_KEY");
   const system="You are a support agent. Answer ONLY from the source text given. Cite it. Never offer discounts, refunds, vouchers, guarantees or changed terms. Keep it under 60 words.";
   const user=`Source (${doc.title} ${doc.section}): ${doc.text}\n\nCustomer: ${message}`;
   try{
@@ -329,7 +353,7 @@ function getStore(){
       tenants:{store:clone(DOCS),invoice:clone(INVOICE_DOCS)},
       promises:clone(PROMISE_REGISTRY.map(p=>({id:p.id,label:p.label,pattern:p.match.source}))),
       tickets:[],events:[],conversations:{},actions:[],pendingActions:{},
-      persistence:process.env.SUPABASE_URL&&process.env.SUPABASE_SERVICE_KEY?"supabase":"memory",
+      persistence:configStatus().persistence,
       loaded:false
     };
   }
@@ -339,8 +363,8 @@ async function persistStore(){
   const s=getStore();
   if(s.persistence!=="supabase") return false;
   try{
-    const r=await fetch(process.env.SUPABASE_URL+"/rest/v1/proofline_kv",{method:"POST",
-      headers:{apikey:process.env.SUPABASE_SERVICE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_KEY,
+    const r=await fetch(supabaseUrl()+"/rest/v1/proofline_kv",{method:"POST",
+      headers:{apikey:env("SUPABASE_SERVICE_KEY"),Authorization:"Bearer "+env("SUPABASE_SERVICE_KEY"),
       "Content-Type":"application/json",Prefer:"resolution=merge-duplicates"},
       body:JSON.stringify({key:"proofline-state-v1",value:{tenants:s.tenants,promises:s.promises,tickets:s.tickets.slice(-500),events:s.events.slice(-1000),actions:s.actions.slice(-500)}})});
     return r.ok;
@@ -350,14 +374,14 @@ async function loadStore(){
   const s=getStore();
   if(s.loaded||s.persistence!=="supabase") {s.loaded=true;return s;}
   try{
-    const r=await fetch(process.env.SUPABASE_URL+"/rest/v1/proofline_kv?key=eq.proofline-state-v1&select=value",
-      {headers:{apikey:process.env.SUPABASE_SERVICE_KEY,Authorization:"Bearer "+process.env.SUPABASE_SERVICE_KEY}});
+    const r=await fetch(supabaseUrl()+"/rest/v1/proofline_kv?key=eq.proofline-state-v1&select=value",
+      {headers:{apikey:env("SUPABASE_SERVICE_KEY"),Authorization:"Bearer "+env("SUPABASE_SERVICE_KEY")}});
     if(r.ok){const rows=await r.json();const v=rows[0]&&rows[0].value;
       if(v){s.tenants=v.tenants||s.tenants;s.promises=v.promises||s.promises;s.tickets=v.tickets||[];s.events=v.events||[];s.actions=v.actions||[];}}
   }catch(e){}
   s.loaded=true;return s;
 }
-function visitorSecret(){return process.env.VISITOR_SECRET||process.env.ADMIN_TOKEN||null;}
+function visitorSecret(){return env("VISITOR_SECRET")||env("ADMIN_TOKEN")||null;}
 function signVisitor(id){const sec=visitorSecret();if(!sec)return id;
   return id+"."+crypto.createHmac("sha256",sec).update(id).digest("hex").slice(0,32);}
 function visitorId(req){
@@ -419,4 +443,4 @@ function hybridRetrieve(message,tenant){
   }
   return best;
 }
-module.exports={...module.exports,getStore,persistStore,loadStore,visitorId,recordEvent,remember,history,proposeAction,executeAction,hybridRetrieve,clone,signVisitor};
+module.exports={...module.exports,getStore,persistStore,loadStore,visitorId,recordEvent,remember,history,proposeAction,executeAction,hybridRetrieve,clone,signVisitor,env,configStatus};
